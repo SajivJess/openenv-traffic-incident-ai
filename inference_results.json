@@ -1,0 +1,29 @@
+{
+  "model": "qwen2.5:3b",
+  "api_base_url": "http://localhost:11434/v1",
+  "total_time_seconds": 2289.99,
+  "average_score": 0.5125,
+  "tasks": [
+    {
+      "task": "violation_detection",
+      "seed": 42,
+      "steps": 20,
+      "cumulative_reward": 14.5275,
+      "grader_score": 0.2
+    },
+    {
+      "task": "traffic_management",
+      "seed": 123,
+      "steps": 40,
+      "cumulative_reward": 18.6711,
+      "grader_score": 0.6625
+    },
+    {
+      "task": "multi_incident_response",
+      "seed": 456,
+      "steps": 60,
+      "cumulative_reward": 28.3554,
+      "grader_score": 0.675
+    }
+  ]
+}

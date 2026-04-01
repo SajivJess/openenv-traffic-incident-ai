@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.pyo
+.git/
+.gitignore
+*.md
+outputs/
+.env
+.env.*
+*.egg-info/
+dist/
+build/
