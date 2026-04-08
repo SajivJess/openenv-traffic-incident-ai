@@ -42,7 +42,9 @@ class TrafficEnvironment(Environment):
       - close() → cleanup
     """
 
-    SUPPORTS_CONCURRENT_SESSIONS = True
+    # Single-session mode keeps API calls validator-friendly (reset -> step)
+    # without requiring explicit session identifiers from clients.
+    SUPPORTS_CONCURRENT_SESSIONS = False
 
     def __init__(self, **kwargs):
         super().__init__()
@@ -127,6 +129,11 @@ class TrafficEnvironment(Environment):
                 done=True,
                 message="Episode is already done. Call reset() to start a new episode.",
             )
+
+        # Some HTTP clients may call /step without preserved reset session context.
+        # Auto-initialize to a default task state instead of raising a server error.
+        if self._task is None:
+            self.reset(seed=self._sim.seed, task_name=self._state.task_name or "traffic_management")
 
         self._current_step += 1
         self._state.step_count = self._current_step

@@ -1,0 +1,24 @@
+# Python caches
+__pycache__/
+*.py[cod]
+
+# Local virtual environments
+.venv/
+
+# Packaging/build artifacts
+*.egg-info/
+build/
+dist/
+
+# Local evaluation outputs
+out*.json
+inference_results.json
+multi_seed_results.json
+leaderboard*.csv
+precheck_*.json
+precheck_*.csv
+
+# OS/editor artifacts
+.DS_Store
+Thumbs.db
+OllamaSetup.exe
