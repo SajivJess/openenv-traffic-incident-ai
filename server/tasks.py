@@ -21,6 +21,14 @@ from .simulation import (
 )
 
 
+SCORE_EPS = 1e-4
+
+
+def clamp_open_unit_interval(score: float) -> float:
+    """Clamp score to strict (0, 1) interval expected by validator."""
+    return min(max(float(score), SCORE_EPS), 1.0 - SCORE_EPS)
+
+
 class BaseTask:
     """Base class for all tasks."""
 
@@ -102,7 +110,7 @@ class ViolationDetectionTask(BaseTask):
         flagged = sim.metrics.violations_detected
         false_flags = sim.metrics.false_flags
         score = (flagged / max(self._total_violations, 1)) - 0.1 * false_flags
-        return round(max(0.0, min(1.0, score)), 4)
+        return round(clamp_open_unit_interval(score), 4)
 
 
 class TrafficManagementTask(BaseTask):
@@ -196,7 +204,7 @@ class TrafficManagementTask(BaseTask):
             + 0.20 * incident_score
             + 0.10 * congestion_score
         )
-        return round(max(0.0, min(1.0, score)), 4)
+        return round(clamp_open_unit_interval(score), 4)
 
 
 class MultiIncidentResponseTask(BaseTask):
@@ -349,7 +357,7 @@ class MultiIncidentResponseTask(BaseTask):
             + 0.20 * safety_score
             + 0.10 * violation_bonus
         )
-        return round(max(0.0, min(1.0, score)), 4)
+        return round(clamp_open_unit_interval(score), 4)
 
 
 # ── Task Registry ────────────────────────────────────────────────

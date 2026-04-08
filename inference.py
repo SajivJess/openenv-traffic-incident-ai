@@ -53,6 +53,12 @@ MODEL_NAME = os.getenv("MODEL_NAME", "Qwen/Qwen2.5-72B-Instruct")
 TEMPERATURE = 0.1
 MAX_TOKENS = 500
 MAX_STEPS_SAFETY = 150  # Safety limit to prevent runaway loops
+SCORE_EPS = 1e-4
+
+
+def clamp_open_unit_interval(score: float) -> float:
+    """Clamp score to strict (0, 1) interval expected by validator."""
+    return min(max(float(score), SCORE_EPS), 1.0 - SCORE_EPS)
 
 # Tasks to evaluate
 TASKS = [
@@ -605,12 +611,12 @@ def run_task(
         
         # Get final score from environment's grader
         final_score = float(env._state.score or 0.0)
-        final_score = max(0.0, min(1.0, final_score))  # Clamp to [0, 1]
-        success = final_score > 0.0
+        final_score = clamp_open_unit_interval(final_score)
+        success = final_score > SCORE_EPS
         
     except Exception as e:
         error_msg = str(e)
-        final_score = 0.0
+        final_score = SCORE_EPS
         if verbose:
             print(f"  [ERROR] {error_msg}", flush=True)
     
