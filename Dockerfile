@@ -19,14 +19,14 @@ COPY . /app/
 
 # Set environment variables
 ENV PYTHONPATH="/app:$PYTHONPATH"
-ENV PORT=8000
+ENV PORT=7860
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')" || exit 1
+    CMD sh -c "python -c \"import os, urllib.request; port = os.environ.get('PORT', '7860'); urllib.request.urlopen(f'http://localhost:{port}/health')\"" || exit 1
 
 # Expose port
-EXPOSE 8000
+EXPOSE 7860
 
 # Run the FastAPI server
-CMD ["uvicorn", "server.app:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "-c", "uvicorn server.app:app --host 0.0.0.0 --port ${PORT:-7860}"]
