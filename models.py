@@ -74,6 +74,26 @@ class RerouteDirection(str, Enum):
 
 
 # ═══════════════════════════════════════════════════════════════════
+#  Coalition Models
+# ═══════════════════════════════════════════════════════════════════
+
+class CoalitionRequest(BaseModel):
+    """Request from one agent to another to form a coalition."""
+    sender_id: str = Field(description="ID of the agent sending the request")
+    reason: str = Field(description="Reason for the coalition request")
+    partial_state: Dict[str, Any] = Field(description="Shared partial state view")
+    timestamp: int = Field(description="Time step when request was sent")
+
+
+class CoalitionResponse(BaseModel):
+    """Response to a coalition request."""
+    responder_id: str = Field(description="ID of the agent responding")
+    accepted: bool = Field(description="Whether the coalition was formed")
+    message: str = Field(description="Negotiation message")
+    negotiated_resource_allocation: Dict[str, Any] = Field(default_factory=dict)
+
+
+# ═══════════════════════════════════════════════════════════════════
 #  Sub-models (used inside Observation)
 # ═══════════════════════════════════════════════════════════════════
 
@@ -283,6 +303,10 @@ class TrafficObservation(Observation):
         ],
         description="List of valid action types",
     )
+    # Multi-agent / Coalition fields
+    coalition_requests: List[CoalitionRequest] = Field(default_factory=list)
+    coalition_responses: List[CoalitionResponse] = Field(default_factory=list)
+    agent_id: str = Field(default="coordinator", description="ID of the agent this observation is for")
 
 
 class TrafficState(State):

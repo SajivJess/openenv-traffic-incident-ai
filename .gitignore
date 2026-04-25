@@ -1,24 +1,35 @@
 # Python caches
 __pycache__/
 *.py[cod]
-
-# Local virtual environments
-.venv/
-
-# Packaging/build artifacts
 *.egg-info/
 build/
 dist/
 
-# Local evaluation outputs
-out*.json
-inference_results.json
+# Virtual environments
+.venv/
+
+# Environment secrets
+.env
+
+# Generated outputs
+metrics.json
+curves.png
+grpo_training_data.json
 multi_seed_results.json
 leaderboard*.csv
+out*.json
+inference_results.json
 precheck_*.json
 precheck_*.csv
+
+# LoRA adapter checkpoints
+traffic_adapter/
 
 # OS/editor artifacts
 .DS_Store
 Thumbs.db
-OllamaSetup.exe
+
+# Misc
+uv.lock
+full_models_list.txt
+models_list.txt

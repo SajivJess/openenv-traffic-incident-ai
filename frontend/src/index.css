@@ -1,0 +1,76 @@
+@import "tailwindcss";
+
+@theme {
+  --color-neon-green: #39FF14;
+  --color-neon-red: #FF3131;
+  --color-neon-yellow: #FFE600;
+  --color-neon-orange: #FF6B00;
+  --color-neon-cyan: #00FFFF;
+  --color-neon-purple: #BF40FF;
+  --color-surface: #06060c;
+  --color-surface-light: #0d0d18;
+  --color-surface-lighter: #141428;
+  --color-surface-card: #0f0f1e;
+  --color-border: #1e1e3a;
+  --color-border-light: #2a2a4e;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  background-color: var(--color-surface);
+  color: #c8c8e0;
+  font-family: 'Inter', 'SF Pro Display', system-ui, -apple-system, sans-serif;
+  margin: 0;
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar { width: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #1e1e3a; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: #2a2a4e; }
+
+/* Neon pulse animation */
+@keyframes pulse-neon {
+  0%, 100% { opacity: 1; filter: drop-shadow(0 0 4px currentColor); }
+  50% { opacity: 0.7; filter: drop-shadow(0 0 10px currentColor); }
+}
+.animate-pulse-neon {
+  animation: pulse-neon 1.5s ease-in-out infinite;
+}
+
+/* Subtle grid background pattern */
+.bg-grid-pattern {
+  background-image:
+    linear-gradient(rgba(30, 30, 58, 0.3) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(30, 30, 58, 0.3) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* Glow effects */
+.glow-green { box-shadow: 0 0 12px rgba(57, 255, 20, 0.15), inset 0 0 12px rgba(57, 255, 20, 0.03); }
+.glow-red { box-shadow: 0 0 12px rgba(255, 49, 49, 0.15), inset 0 0 12px rgba(255, 49, 49, 0.03); }
+.glow-cyan { box-shadow: 0 0 12px rgba(0, 255, 255, 0.15), inset 0 0 12px rgba(0, 255, 255, 0.03); }
+.glow-yellow { box-shadow: 0 0 12px rgba(255, 230, 0, 0.15), inset 0 0 12px rgba(255, 230, 0, 0.03); }
+
+/* Road lines between grid cells */
+.road-grid {
+  background-image:
+    linear-gradient(rgba(57, 255, 20, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(57, 255, 20, 0.06) 1px, transparent 1px);
+  background-size: 25% 25%;
+}
+
+/* Status dot */
+.status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.status-dot-online { background: #39FF14; box-shadow: 0 0 6px #39FF14; }
+.status-dot-offline { background: #FF3131; box-shadow: 0 0 6px #FF3131; }

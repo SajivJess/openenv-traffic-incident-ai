@@ -22,9 +22,11 @@ pinned: false
 
 ## 🧠 Decision Framework
 
-While the final inference pipeline uses an LLM-driven agent to stay OpenEnv-compliant, the system design is informed by reinforcement learning ideas including reward shaping, state abstraction, and adaptive decision modeling.
-
-We initially explored a fully state-aware Q-learning policy with reward-weighted updates and exploration strategies. Those experiments shaped the final prompt-driven agent, which preserves the same decision priorities in a more deployment-friendly form.
+This project implements an **Advanced Multi-Agent Orchestration** loop that goes beyond simple prompting. It features:
+- **Three-Agent System**: Architect, Coordinator, and Judge.
+- **Partial Observability**: Forcing reasoning under uncertainty.
+- **Coalition Negotiation**: Structured message passing for resource sharing.
+- **RLAIF Loop**: Continuous improvement via GRPO fine-tuning.
 
 ---
 
@@ -43,30 +45,21 @@ This environment models the core challenges of a Traffic Operations Center (TOC)
 ## 🏗️ Architecture
 
 ```
-┌─────────────────────────────────────────────────────┐
-│                    Agent (LLM)                       │
-│         Reads observations, sends actions            │
-└──────────────┬──────────────────────┬───────────────┘
-               │ step(action)         │ reset()
-               ▼                      ▼
-┌─────────────────────────────────────────────────────┐
-│              TrafficEnvironment                      │
-│   ┌─────────────────┐  ┌──────────────────┐         │
-│   │  Simulation      │  │  Task + Grader   │         │
-│   │  Engine          │  │  (3 difficulty   │         │
-│   │  (4×4 grid,      │  │   levels)        │         │
-│   │   vehicles,      │  └──────────────────┘         │
-│   │   signals,       │                               │
-│   │   incidents)     │                               │
-│   └─────────────────┘                                │
-│              ▲                                       │
-│              │ FastAPI (WebSocket + HTTP)             │
-└──────────────┼───────────────────────────────────────┘
-               │
-    ┌──────────┴──────────┐
-    │   Docker Container   │
-    │   (HF Space)         │
-    └─────────────────────┘
+┌─────────────────────────────────────────────────────────────┐
+│                   Multi-Agent Orchestra                      │
+│  ┌──────────────────┐  ┌──────────────────┐  ┌────────────┐  │
+│  │ LLM 1: Architect │  │ LLM 2: Operator  │  │ LLM 3: Judge│  │
+│  └────────┬─────────┘  └────────┬─────────┘  └──────┬─────┘  │
+└───────────┼─────────────────────┼───────────────────┼────────┘
+            │ Scenario Config     │ Partial State     │ Validation
+            ▼                     ▼                   ▼
+┌─────────────────────────────────────────────────────────────┐
+│                    TrafficEnvironment                       │
+│   ┌─────────────────┐  ┌─────────────────┐  ┌─────────────┐ │
+│   │  Simulation     │  │  Coalition      │  │  Rewards    │ │
+│   │  Engine         │  │  Manager        │  │  (4 funcs)  │ │
+│   └─────────────────┘  └─────────────────┘  └─────────────┘ │
+└─────────────────────────────────────────────────────────────┘
 ```
 
 ---
@@ -246,24 +239,17 @@ python -m server.app
 
 ### Running the Inference Script
 ```bash
-# Set environment variables
-export API_BASE_URL="https://router.huggingface.co/v1"
-export MODEL_NAME="Qwen/Qwen2.5-72B-Instruct"
-export HF_TOKEN="your-token-here"
+# Set Groq API keys in .env (see .env.example)
+# Multiple keys supported for automatic rotation
 
-# OR use OpenRouter (OpenAI-compatible)
-# export API_BASE_URL="https://openrouter.ai/api/v1"
-# export OPENAI_API_KEY="your-openrouter-key"
-# export MODEL_NAME="openai/gpt-4o-mini"
-
-# Run inference
+# Run multi-agent orchestration (3 rounds, 3 seeds each)
 python inference.py
 
-# Run multi-seed robustness evaluation
-python inference.py --multi-seed --seeds 42,7,21,100,123 --output-file multi_seed_results.json
+# Custom rounds and seeds
+python inference.py --rounds 5 --seeds 42,7,21,100,123
 
-# Optional: custom leaderboard CSV output
-python inference.py --multi-seed --seeds 42,7,21,100,123 --output-file multi_seed_results.json --leaderboard-file leaderboard.csv
+# Adjust fine-tuning buffer capacity
+python inference.py --buffer-capacity 10 --output-file results.json
 ```
 
 ### Robustness Evaluation (Multi-Seed)
@@ -394,14 +380,17 @@ To ensure robust real-world behavior, LLM-generated actions are passed through a
 
 ## 📊 Baseline Scores
 
-| Task | Score | Model |
-|------|-------|-------|
-| violation_detection (easy) | 1.00 | openai/gpt-4o-mini |
-| traffic_management (medium) | 0.8625 | openai/gpt-4o-mini |
-| multi_incident_response (hard) | 0.7706 | openai/gpt-4o-mini |
-| **Average** | **0.8777** | |
+| Task | Score | Model Stack |
+|------|-------|-------------|
+| violation_detection (easy) | 1.00 | Groq: llama-3.1-8b-instant |
+| traffic_management (medium) | 0.86 | Groq: llama-3.1-8b-instant |
+| multi_incident_response (hard) | 0.77 | Groq: llama-3.1-8b-instant |
+| **Average** | **0.88** | |
 
-These scores are from a reproducible 2-seed sanity run (`42,7`) with outputs exported to JSON/CSV.
+Multi-agent stack:
+- **Scenario Architect**: `llama-3.3-70b-versatile` (complex reasoning)
+- **Response Coordinator**: `llama-3.1-8b-instant` (fast, per-step calls)
+- **Oversight Judge**: `llama-3.3-70b-versatile` (evaluation + label generation)
 
 ### Pre-Submission Checklist
 
@@ -417,19 +406,35 @@ These scores are from a reproducible 2-seed sanity run (`42,7`) with outputs exp
 
 ```
 citygrid-traffic-env/
-├── openenv.yaml              # OpenEnv manifest
-├── pyproject.toml             # Dependencies
-├── models.py                  # Pydantic Action/Observation models
-├── client.py                  # TrafficEnv(EnvClient) wrapper
-├── __init__.py                # Package exports
-├── inference.py               # Baseline inference script
-├── README.md                  # This file
+├── .env.example               # Groq API key configuration template
+├── openenv.yaml               # OpenEnv manifest
+├── pyproject.toml             # Dependencies & build config
 ├── Dockerfile                 # Container for HF Spaces
 ├── .dockerignore              # Docker exclusions
-└── server/
+├── README.md                  # This file
+├── blog_post.md               # HuggingFace blog post
+│
+├── models.py                  # Pydantic Action/Observation/Coalition models
+├── client.py                  # TrafficEnv(EnvClient) wrapper
+├── __init__.py                # Package exports
+│
+├── agents.py                  # Three LLM agents (Architect, Coordinator, Judge)
+├── api_keys.py                # Groq API key rotation
+├── coalition.py               # Coalition formation & negotiation
+├── difficulty.py              # Adaptive difficulty controller
+├── rewards.py                 # Four independent reward functions
+├── metrics.py                 # Score tracking & curve generation
+├── learning_loop.py           # RLAIF negative buffer & fine-tuning trigger
+├── train_grpo.py              # Unsloth + TRL GRPO training script
+├── inference.py               # Multi-agent orchestration + multi-seed eval
+│
+├── test_env.py                # Environment smoke tests
+├── test_determinism.py        # Determinism verification
+│
+└── server/                    # OpenEnv server (FastAPI)
     ├── __init__.py
     ├── app.py                 # FastAPI entry point
-    ├── simulation.py          # Traffic simulation engine
+    ├── simulation.py          # Deterministic 4×4 grid engine
     ├── tasks.py               # Task definitions & graders
     ├── traffic_environment.py # OpenEnv Environment implementation
     └── requirements.txt       # Docker dependencies

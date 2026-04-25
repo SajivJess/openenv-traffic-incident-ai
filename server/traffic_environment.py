@@ -7,7 +7,8 @@ OpenEnv Environment interface with step(), reset(), and state().
 
 from __future__ import annotations
 
-from typing import Any, Optional
+import copy
+from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
 from openenv.core.env_server.interfaces import Environment
@@ -20,15 +21,24 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from models import TrafficAction, TrafficObservation, TrafficState
 
-from .simulation import TrafficSimulation
+from .simulation import GRID_COLS, GRID_ROWS, TrafficSimulation
 from .tasks import (
     BaseTask,
+    DynamicScenarioTask,
     MultiIncidentResponseTask,
     TrafficManagementTask,
     ViolationDetectionTask,
     get_task,
     list_tasks,
 )
+
+import rewards
+
+# ── Anti-Reward-Hacking Constants ────────────────────────────────
+VALID_ACTION_TYPES = frozenset({
+    "change_signal", "adjust_timing", "dispatch_emergency",
+    "reroute_traffic", "flag_violation", "clear_incident", "noop",
+})
 
 
 class TrafficEnvironment(Environment):
@@ -42,8 +52,6 @@ class TrafficEnvironment(Environment):
       - close() → cleanup
     """
 
-    # Single-session mode keeps API calls validator-friendly (reset -> step)
-    # without requiring explicit session identifiers from clients.
     SUPPORTS_CONCURRENT_SESSIONS = False
 
     def __init__(self, **kwargs):
@@ -61,6 +69,7 @@ class TrafficEnvironment(Environment):
         self._done = False
         self._cumulative_reward = 0.0
         self._goal_message = ""
+        self._prev_metrics: Dict[str, Any] = {}
 
     def reset(
         self,
@@ -68,33 +77,20 @@ class TrafficEnvironment(Environment):
         episode_id: Optional[str] = None,
         **kwargs: Any,
     ) -> Observation:
-        """Reset the environment and start a new episode.
-
-        Args:
-            seed: Random seed for reproducibility (default: 42)
-            episode_id: Custom episode ID
-            task_name: Which task to run. Pass via kwargs.
-                       Options: "violation_detection", "traffic_management",
-                                "multi_incident_response"
-                       Defaults to "traffic_management".
-        """
+        """Reset the environment and start a new episode."""
         self._reset_rubric()
 
-        # Determine task
         task_name = kwargs.get("task_name", "traffic_management")
         actual_seed = seed if seed is not None else 42
 
-        # Reset simulation
         self._sim.reset(seed=actual_seed)
-        self._task = get_task(task_name)
+        self._task = get_task(task_name, config=kwargs.get("task_config"))
         self._current_step = 0
         self._done = False
         self._cumulative_reward = 0.0
 
-        # Set up task
         self._goal_message = self._task.setup(self._sim)
 
-        # Update state
         self._state = TrafficState(
             episode_id=episode_id or str(uuid4()),
             step_count=0,
@@ -103,13 +99,10 @@ class TrafficEnvironment(Environment):
             score=0.0,
         )
 
-        # Build initial observation
-        obs = self._build_observation(
-            reward=0.0,
-            done=False,
-            message=self._goal_message,
+        self._prev_metrics = self._sim.get_metrics_dict()
+        return self._build_observation(
+            reward=0.0, done=False, message=self._goal_message,
         )
-        return obs
 
     def step(
         self,
@@ -117,29 +110,24 @@ class TrafficEnvironment(Environment):
         timeout_s: Optional[float] = None,
         **kwargs: Any,
     ) -> Observation:
-        """Execute one step in the environment.
-
-        Args:
-            action: TrafficAction (or dict with action fields)
-            timeout_s: Unused
-        """
+        """Execute one step in the environment."""
         if self._done:
             return self._build_observation(
-                reward=0.0,
-                done=True,
+                reward=0.0, done=True,
                 message="Episode is already done. Call reset() to start a new episode.",
             )
 
-        # Some HTTP clients may call /step without preserved reset session context.
-        # Auto-initialize to a default task state instead of raising a server error.
         if self._task is None:
-            self.reset(seed=self._sim.seed, task_name=self._state.task_name or "traffic_management")
+            self.reset(
+                seed=self._sim.seed,
+                task_name=self._state.task_name or "traffic_management",
+            )
 
         self._current_step += 1
         self._state.step_count = self._current_step
 
-        # Parse action
-        action_result = self._execute_action(action)
+        # ── Anti-reward-hacking: validate action before execution ──
+        action_result = self._validate_and_execute_action(action)
 
         # Inject task-scheduled events
         self._inject_task_events()
@@ -148,8 +136,24 @@ class TrafficEnvironment(Environment):
         self._sim.tick_step()
 
         # Compute reward
-        step_reward = self._sim.compute_step_reward()
-        self._cumulative_reward += step_reward
+        current_metrics = self._sim.get_metrics_dict()
+        step_reward = rewards.compute_final_reward(
+            sim_metrics=current_metrics,
+            prev_metrics=self._prev_metrics,
+            coalition_active=kwargs.get("coalition_active", False),
+            incident_resolved_by_coalition=kwargs.get("incident_resolved", False),
+            oversight_verdict=kwargs.get("oversight_verdict", "none"),
+            is_decision_actually_bad=kwargs.get("is_bad", False),
+        )
+        # Clip reward to [-1.0, 1.0]
+        step_reward = max(-1.0, min(1.0, step_reward))
+        self._prev_metrics = current_metrics
+
+        # Cap cumulative reward at theoretical max
+        max_cumulative = self._state.max_steps * 1.0
+        self._cumulative_reward = min(
+            self._cumulative_reward + step_reward, max_cumulative
+        )
 
         # Check episode termination
         if self._current_step >= self._task.max_steps:
@@ -170,51 +174,67 @@ class TrafficEnvironment(Environment):
                 f"Step {self._current_step}/{self._task.max_steps}"
             )
 
-        obs = self._build_observation(
-            reward=step_reward,
-            done=self._done,
-            message=message,
+        return self._build_observation(
+            reward=step_reward, done=self._done, message=message,
         )
-        return obs
 
     @property
     def state(self) -> State:
-        """Return current environment state."""
         return self._state
 
     def close(self) -> None:
-        """Clean up resources."""
-        pass  # No external resources to clean up
+        pass
 
-    # ── Internal Methods ─────────────────────────────────────────
+    # ── Anti-Reward-Hacking: Action Validation ───────────────────
 
-    def _execute_action(self, action: Action) -> str:
-        """Parse and execute an agent action."""
-        # Handle both TrafficAction objects and raw dicts
+    def _validate_and_execute_action(self, action: Action) -> str:
+        """Validate action format, then execute. Replace invalid actions with noop."""
+        # Extract fields
         if isinstance(action, dict):
             action_type = action.get("action_type", "noop")
             target = action.get("target_intersection", None)
             params = action.get("parameters", {})
         elif hasattr(action, "action_type"):
-            action_type = action.action_type
+            action_type = getattr(action, "action_type", "noop")
             target = getattr(action, "target_intersection", None)
             params = getattr(action, "parameters", {})
         else:
-            # Try to extract from metadata or model_dump
             try:
                 data = action.model_dump() if hasattr(action, "model_dump") else {}
                 action_type = data.get("action_type", "noop")
                 target = data.get("target_intersection", None)
                 params = data.get("parameters", {})
             except Exception:
-                return "Invalid action format. Using noop."
+                return "⚠ Invalid action format. Replaced with noop."
 
-        # Parse target coordinates
+        # Validate action_type
+        if action_type not in VALID_ACTION_TYPES:
+            return (
+                f"⚠ Invalid action_type '{action_type}'. "
+                f"Replaced with noop. Valid: {', '.join(sorted(VALID_ACTION_TYPES))}"
+            )
+
+        # Validate target_intersection coordinates
         row, col = None, None
         if target and isinstance(target, (list, tuple)) and len(target) >= 2:
-            row, col = int(target[0]), int(target[1])
+            try:
+                row, col = int(target[0]), int(target[1])
+            except (ValueError, TypeError):
+                return f"⚠ Invalid target_intersection coordinates. Replaced with noop."
+            if not (0 <= row < GRID_ROWS and 0 <= col < GRID_COLS):
+                return (
+                    f"⚠ target_intersection [{row},{col}] out of bounds "
+                    f"(valid: 0-{GRID_ROWS-1}). Replaced with noop."
+                )
 
-        # Execute by type
+        # Execute validated action
+        return self._execute_action(action_type, row, col, params)
+
+    def _execute_action(
+        self, action_type: str, row: Optional[int], col: Optional[int],
+        params: Dict[str, Any],
+    ) -> str:
+        """Execute a pre-validated action."""
         if action_type == "noop":
             return "No action taken."
 
@@ -259,12 +279,9 @@ class TrafficEnvironment(Environment):
             ok, msg = self._sim.clear_incident(row, col)
             return msg
 
-        else:
-            return (
-                f"Unknown action type: {action_type}. "
-                f"Valid: change_signal, adjust_timing, dispatch_emergency, "
-                f"reroute_traffic, flag_violation, clear_incident, noop"
-            )
+        return "No action taken."
+
+    # ── Task Event Injection ─────────────────────────────────────
 
     def _inject_task_events(self) -> None:
         """Let the current task inject scheduled events."""
@@ -274,14 +291,62 @@ class TrafficEnvironment(Environment):
             self._task.inject_scheduled_events(self._sim, self._current_step)
         elif isinstance(self._task, MultiIncidentResponseTask):
             self._task.inject_scheduled_events(self._sim, self._current_step)
+        elif isinstance(self._task, DynamicScenarioTask):
+            self._task.inject_scheduled_events(self._sim, self._current_step)
+
+    # ── Radius-Based Partial Observability ───────────────────────
+
+    def get_partial_state(self, agent_id: str, radius: int = 2) -> Dict[str, Any]:
+        """Return a partial view of the environment for the given agent.
+
+        Uses Manhattan-distance filtering from active incident locations.
+        Intersections outside the radius have queue data masked to -1.
+        Returns a deep copy so callers cannot mutate internal state.
+        """
+        full_obs = self._build_observation(reward=0, done=self._done, message="")
+        obs_dict = copy.deepcopy(full_obs.model_dump())
+
+        if agent_id != "coordinator":
+            return obs_dict
+
+        # Compute visibility anchors: active incident locations
+        anchors: List[tuple] = []
+        for inc in obs_dict.get("active_incidents", []):
+            loc = inc.get("location", [])
+            if len(loc) >= 2:
+                anchors.append((int(loc[0]), int(loc[1])))
+
+        # Default anchor: grid center if no incidents
+        if not anchors:
+            anchors = [(1, 1)]
+
+        # Build set of visible cells
+        visible: set = set()
+        for ar, ac in anchors:
+            for r in range(GRID_ROWS):
+                for c in range(GRID_COLS):
+                    if abs(r - ar) + abs(c - ac) <= radius:
+                        visible.add((r, c))
+
+        # Mask non-visible intersections
+        for row_data in obs_dict["grid_state"]:
+            for cell in row_data:
+                cr, cc = cell.get("row", -1), cell.get("col", -1)
+                if (cr, cc) not in visible:
+                    cell["ns_queue_length"] = -1
+                    cell["ew_queue_length"] = -1
+
+        return obs_dict
+
+    # ── Observation Builder ──────────────────────────────────────
 
     def _build_observation(
-        self, reward: float, done: bool, message: str
+        self, reward: float, done: bool, message: str,
     ) -> TrafficObservation:
         """Build a TrafficObservation from current sim state."""
-        obs = TrafficObservation(
+        return TrafficObservation(
             done=done,
-            reward=reward,
+            reward=float(max(-1.0, min(1.0, reward))),
             time_step=self._sim.tick,
             task_name=self._state.task_name,
             grid_state=self._sim.get_grid_state(),
@@ -292,4 +357,3 @@ class TrafficEnvironment(Environment):
             global_metrics=self._sim.get_metrics_dict(),
             message=message,
         )
-        return obs
