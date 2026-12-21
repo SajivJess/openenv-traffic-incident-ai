@@ -1,9 +1,26 @@
 # Python caches
 __pycache__/
 *.py[cod]
+*.pyc
 
 # Local virtual environments
 .venv/
+venv/
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+*api_keys*.txt
+Gemini API Keys.txt
+login.txt
+chat.json
+google-services.json
+*.keystore
+
+# Node / Web
+node_modules/
+.next/
 
 # Packaging/build artifacts
 *.egg-info/
@@ -18,7 +35,20 @@ leaderboard*.csv
 precheck_*.json
 precheck_*.csv
 
-# OS/editor artifacts
+# Models, Binaries & Media
+*.pth
+*.pt
+*.onnx
+*.gguf
+*.zip
+*.exe
+*.mp4
+
+# IDE & OS
+.vscode/
+.idea/
 .DS_Store
 Thumbs.db
 OllamaSetup.exe
+*.log
+violation_backup/

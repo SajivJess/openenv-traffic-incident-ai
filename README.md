@@ -7,473 +7,173 @@ sdk: docker
 pinned: false
 ---
 
-# 🚦 CityGrid Traffic Incident Response Environment
+# CityGrid Traffic Incident Response Environment (HF Spaces Build)
 
-> An OpenEnv-compliant simulation where AI agents learn to manage a city's traffic operations center — handling signal timing, emergency dispatch, incident response, and traffic violations across a 4×4 intersection grid.
+<div align="center">
 
-[![OpenEnv](https://img.shields.io/badge/OpenEnv-compatible-green)](https://github.com/meta-pytorch/OpenEnv)
-[![Python](https://img.shields.io/badge/Python-3.10%2B-blue)](https://python.org)
-[![License](https://img.shields.io/badge/License-BSD--3--Clause-lightgrey)](LICENSE)
-[![Reproducible](https://img.shields.io/badge/Reproducible-Seeded%20Deterministic-success)](#reproducibility)
+![OpenEnv](https://img.shields.io/badge/OpenEnv-compatible-green?style=for-the-badge)
+![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-Port%207860-009688?style=for-the-badge&logo=fastapi&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-HF%20Spaces-2496ED?style=for-the-badge&logo=docker&logoColor=white)
+![License](https://img.shields.io/badge/License-BSD--3--Clause-lightgrey?style=for-the-badge)
 
----
+**OpenEnv-compliant 4×4 traffic operations center simulation with FastAPI HTTP/WebSocket server, Docker HF Spaces runtime, and RL-inspired adaptive LLM baseline evaluation.**
 
-> A robust OpenEnv-compatible simulation powered by an LLM-based agent, informed by reinforcement learning principles and validated through multi-seed statistical evaluation.
-
-## 🧠 Decision Framework
-
-While the final inference pipeline uses an LLM-driven agent to stay OpenEnv-compliant, the system design is informed by reinforcement learning ideas including reward shaping, state abstraction, and adaptive decision modeling.
-
-We initially explored a fully state-aware Q-learning policy with reward-weighted updates and exploration strategies. Those experiments shaped the final prompt-driven agent, which preserves the same decision priorities in a more deployment-friendly form.
+</div>
 
 ---
 
-## 🎯 Motivation
+## Table of Contents
 
-Traffic management is one of the most impactful real-world decision-making problems:
-
-- **400,000+ accidents** annually in the US alone involve intersection-related factors
-- Traffic controllers at city operations centers make **split-second decisions** about signal timing, emergency response, and incident management
-- Current systems are mostly rule-based — there's a **real gap** for RL/agent-based optimization
-
-This environment models the core challenges of a Traffic Operations Center (TOC), providing a rich training ground for AI agents that must balance safety, emergency response, and traffic flow optimization under uncertainty.
-
----
-
-## 🏗️ Architecture
-
-```
-┌─────────────────────────────────────────────────────┐
-│                    Agent (LLM)                       │
-│         Reads observations, sends actions            │
-└──────────────┬──────────────────────┬───────────────┘
-               │ step(action)         │ reset()
-               ▼                      ▼
-┌─────────────────────────────────────────────────────┐
-│              TrafficEnvironment                      │
-│   ┌─────────────────┐  ┌──────────────────┐         │
-│   │  Simulation      │  │  Task + Grader   │         │
-│   │  Engine          │  │  (3 difficulty   │         │
-│   │  (4×4 grid,      │  │   levels)        │         │
-│   │   vehicles,      │  └──────────────────┘         │
-│   │   signals,       │                               │
-│   │   incidents)     │                               │
-│   └─────────────────┘                                │
-│              ▲                                       │
-│              │ FastAPI (WebSocket + HTTP)             │
-└──────────────┼───────────────────────────────────────┘
-               │
-    ┌──────────┴──────────┐
-    │   Docker Container   │
-    │   (HF Space)         │
-    └─────────────────────┘
-```
+- [Project Description](#-project-description)
+- [Innovation & Key Highlights](#-innovation--key-highlights)
+- [Features](#-features)
+- [Tech Stack](#-tech-stack)
+- [Project Structure](#-project-structure)
+- [Getting Started](#-getting-started)
+- [Environment Variables](#-environment-variables)
+- [Baseline Evaluation](#-baseline-evaluation)
 
 ---
 
-## 🎮 Action Space
+## Project Description
 
-The agent can perform **6 action types** (plus noop):
+**CityGrid Traffic Incident Response Environment** (`citygrid_traffic_env`) is the production Docker/Hugging Face Spaces deployment branch of the 4×4 traffic operations simulation (`main` branch of `SajivJess/openenv-traffic-incident-ai`).
 
-| Action | Description | Parameters |
-|--------|-------------|------------|
-| `change_signal` | Set intersection signal phase | `phase`: NS_GREEN \| EW_GREEN \| ALL_RED |
-| `adjust_timing` | Change green phase duration | `duration`: 10–60 ticks |
-| `dispatch_emergency` | Send emergency unit to incident | `unit_type`: ambulance \| tow_truck \| fire_truck |
-| `reroute_traffic` | Block/divert traffic direction | `direction`: north \| south \| east \| west |
-| `flag_violation` | Flag a detected violation | `violation_id`: string |
-| `clear_incident` | Mark resolved incident for cleanup | — |
-| `noop` | Do nothing this tick | — |
-
-### Action Space Clarity (Judge-Friendly)
-
-| Category | Actions | Why It Exists |
-|----------|---------|---------------|
-| Signal Control | `change_signal`, `adjust_timing` | Optimize flow and reduce queue growth |
-| Emergency Dispatch | `dispatch_emergency`, `clear_incident` | Reduce incident impact and response time |
-| Network Control | `reroute_traffic` | Divert pressure away from blocked/high-risk links |
-| Enforcement | `flag_violation` | Reward policy compliance and event awareness |
-| Passive Baseline | `noop` | Explicit no-action baseline for policy comparison |
-
-### Action JSON Format
-```json
-{
-    "action_type": "dispatch_emergency",
-    "target_intersection": [2, 1],
-    "parameters": {"unit_type": "ambulance"}
-}
-```
+AI agents interact with `TrafficEnvironment` (`server/traffic_environment.py`) via OpenEnv's FastAPI `create_app` server (`server/app.py`) or direct Python execution (`inference.py`) to coordinate signal phases, adjust green durations, dispatch emergency vehicles, reroute traffic, and flag expiring violations across three progressive tasks (`violation_detection`, `traffic_management`, `multi_incident_response`).
 
 ---
 
-## 👁️ Observation Space
+## Innovation & Key Highlights
 
-Each observation contains:
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `time_step` | int | Current simulation tick |
-| `task_name` | string | Active task identifier |
-| `grid_state` | 4×4 array | Intersection states (signals, queues, sensor status) |
-| `active_incidents` | list | Unresolved accidents/breakdowns |
-| `pending_violations` | list | Violations to flag (with expiry) |
-| `emergency_vehicles` | list | Dispatched units with ETA |
-| `active_reroutes` | list | Traffic diversions in effect |
-| `global_metrics` | dict | Throughput, wait times, congestion, collisions |
-| `message` | string | Human-readable status |
-
-### Observation Schema Contract
-
-| Group | Key Fields | Notes |
-|------|------------|-------|
-| Grid Snapshot | `grid_state[row][col].signal_phase`, `ns_queue_length`, `ew_queue_length`, `signal_cooldown` | Core traffic and control state per intersection |
-| Incident Context | `active_incidents[]` with type, severity, location, dispatch status | Enables emergency prioritization logic |
-| Enforcement Context | `pending_violations[]` with `violation_id`, `expires_at` | Supports time-sensitive violation flagging |
-| Response Context | `emergency_vehicles[]`, `active_reroutes[]` | Tracks active interventions |
-| Aggregate KPIs | `global_metrics` | Rollup metrics for policy-level reasoning |
-| Partial Observability | queue values = `-1` when `sensor_online=false` | Simulates realistic missing sensor feeds |
-
-### Realistic Constraints
-- **Loop detector data**: Queue lengths are integer counts (not GPS)
-- **Sensor failures**: Some detectors may go offline (queue = -1)
-- **Signal cooldowns**: 3-tick minimum between signal changes
-- **Queue inertia**: Congestion takes time to clear
-- **Incident escalation**: Unhandled accidents worsen every 5 ticks
+- **Deterministic Grid Under Realistic Uncertainty (`server/simulation.py`)**: Models loop-detector counts, `40%` sensor outages (queue values reported as `-1` when `sensor_online=false`), 3-tick signal cooldowns, queue inertia, and escalating unhandled incidents.
+- **Safety-Aware Reward & Collision Guard**: Combines continuous step rewards (`0.35 × throughput_ratio + 0.25 × wait_time_score + 0.20 × dispatch_score + 0.10 × reroute_effectiveness + 0.10 × safety_bonus`) with a hard `-1.0` collision override for unsafe `ALL_GREEN` actions.
+- **Adaptive RL-Inspired Inference & Safety Filter (`inference.py`)**: Pairs OpenAI-compatible LLM inference (Hugging Face Router or OpenRouter) with state-binned reward-weighted adaptation, safety-constrained action validation, and `clamp_open_unit_interval` (`(0, 1)` open-interval clamping for strict validator compliance).
+- **Reproducible Multi-Seed Benchmarking & CSV Leaderboard**: Supports `--multi-seed` statistical evaluation (mean, std, min, max) and exports structured run logs to `multi_seed_results.json` and `leaderboard.csv`.
+- **Containerized HF Spaces Health-Checked Runtime (`Dockerfile`)**: Runs `uvicorn server.app:app` on `${PORT:-7860}` with an active `/health` check.
 
 ---
 
-## 📋 Tasks
+## Features
 
-### Task 1: Violation Detection (Easy)
-| Property | Value |
-|----------|-------|
-| Max Steps | 20 |
-| Difficulty | ⭐ Easy |
-| Objective | Detect and flag 5 traffic violations |
-| Score Formula | `flagged/total - 0.1 × false_flags` |
+### Action & Observation Space (`models.py`)
+- **7 Action Types**: `change_signal` (`NS_GREEN` | `EW_GREEN` | `ALL_RED`), `adjust_timing` (`10–60` ticks), `dispatch_emergency` (`ambulance` | `tow_truck` | `fire_truck`), `reroute_traffic` (`north` | `south` | `east` | `west`), `flag_violation`, `clear_incident`, and `noop`.
+- **Rich Structured Observations**: `time_step`, `task_name`, 4×4 `grid_state`, `active_incidents`, `pending_violations`, `emergency_vehicles`, `active_reroutes`, `global_metrics`, and human-readable `message`.
 
-5 violations appear at predetermined ticks. The agent must read `pending_violations` and use `flag_violation` with the correct ID before expiry.
+### Benchmark Tasks (`server/tasks.py`)
+| Task | Max Steps | Difficulty | Objective |
+| :--- | :---: | :--- | :--- |
+| `violation_detection` | 20 | Easy | Detect and flag 5 expiring traffic violations |
+| `traffic_management` | 40 | Medium | Optimize rush-hour flow (traffic doubles at step 5) & 2 incidents |
+| `multi_incident_response` | 60 | Hard | Handle cascading accidents, 40% sensor outage, and simultaneous violations |
 
-### Task 2: Traffic Management (Medium)
-| Property | Value |
-|----------|-------|
-| Max Steps | 40 |
-| Difficulty | ⭐⭐ Medium |
-| Objective | Optimize flow during rush hour with 2 incidents |
-| Score Formula | `0.4×throughput + 0.3×wait_time + 0.2×incidents + 0.1×congestion` |
-
-Traffic doubles at step 5. Two incidents occur at steps 10 and 20. Agent must balance signal optimization with emergency response.
-
-### Task 3: Multi-Incident Response (Hard)
-| Property | Value |
-|----------|-------|
-| Max Steps | 60 |
-| Difficulty | ⭐⭐⭐ Hard |
-| Objective | Manage cascading crises with sensor failures |
-| Score Formula | `0.25×incidents + 0.25×response_time + 0.20×throughput + 0.20×safety + 0.10×violations` |
-
-Crisis timeline:
-- **Step 1**: Major accident at central intersection
-- **Step 5**: 40% of sensors go offline
-- **Step 15**: Secondary accident
-- **Step 20**: 3 simultaneous violations
-- **Step 30**: Situation escalates if unresolved
+### OpenEnv HTTP Endpoints (`server/app.py`)
+- `POST /reset` — Start a seeded episode (`{"seed": 42, "task_name": "violation_detection"}`)
+- `POST /step` — Execute a `TrafficAction`
+- `GET /state` — Inspect current episode state
+- `GET /health` — Container health check endpoint
 
 ---
 
-## 🏆 Reward Function
+## Tech Stack
 
-The reward function provides **continuous signal** at every step (not just end-of-episode):
-
-```
-reward = 0.35 × throughput_ratio      # How many vehicles are clearing?
-       + 0.25 × wait_time_score       # How short are queue waits?
-       + 0.20 × dispatch_score        # Are incidents being handled?
-       + 0.10 × reroute_effectiveness # Are reroutes helping?
-       + 0.10 × safety_bonus          # No collisions?
-
-# OVERRIDE: Setting ALL_GREEN → collision → reward = -1.0
-```
-
-### Reward Breakdown Table
-
-| Reward Component | Weight | Direction | Intent |
-|------------------|--------|-----------|--------|
-| Throughput Ratio | +0.35 | Higher is better | Keep vehicles moving |
-| Wait-Time Score | +0.25 | Higher is better | Minimize queue burden |
-| Dispatch Score | +0.20 | Higher is better | Handle incidents quickly |
-| Reroute Effectiveness | +0.10 | Higher is better | Make reroutes meaningful |
-| Safety Bonus | +0.10 | Higher is better | Encourage collision-free control |
-| Collision Override | hard set to `-1.0` | Lower is worse | Penalize unsafe control (e.g., ALL_GREEN) |
-
-Interpretation example:
-- Strong flow and safety with active incident handling yields positive reward.
-- Unsafe phase policy can dominate with the collision override and force a bad step.
+| Layer | Technology | Purpose |
+| :--- | :--- | :--- |
+| **Environment Runtime** | Python 3.10+ / 3.11, `openenv-core>=0.2.2`, Pydantic `>=2.0` | OpenEnv `Environment` interface, typed `TrafficAction` / `TrafficObservation` |
+| **API Server** | FastAPI (`>=0.115.0`), Uvicorn (`>=0.24.0`) | HTTP + WebSocket OpenEnv server (`server/app.py`) |
+| **LLM Inference Client** | `openai>=1.0.0`, `requests>=2.31.0` | Hugging Face Router / OpenRouter inference & multi-seed evaluation (`inference.py`) |
+| **Packaging & Container** | `pyproject.toml`, `uv.lock`, `Dockerfile` (`python:3.11-slim`) | Dependency locking and Hugging Face Spaces Docker deployment (port `7860`) |
+| **Testing** | `pytest>=8.0.0`, `pytest-cov>=4.0.0` | Optional `[dev]` test tooling |
 
 ---
 
-## 🌍 Realism Justification
+## Project Structure
 
-Why this scenario matters beyond a toy simulator:
-
-- **Smart city operations:** Modern traffic control centers need adaptive policies under uncertainty, not only fixed rules.
-- **Emergency corridor planning:** Dispatch speed and rerouting directly affect ambulance/fire response time.
-- **Safety-critical decisions:** Incorrect signal actions can create collisions; this environment explicitly encodes that risk.
-- **Sensor reliability gaps:** Partial observability (`-1` queue values) mirrors real detector outages.
-- **Policy benchmarking:** A standardized OpenEnv task allows fair comparison of multiple agents before real-world deployment.
-
----
-
-## 🚀 Setup & Usage
-
-### Prerequisites
-- Python 3.10+
-- pip
-
-### Local Installation
-```bash
-# Clone the repository
-git clone <repo-url>
-cd citygrid-traffic-env
-
-# Install dependencies
-pip install -e .
-
-# Run the server locally
-python -m server.app
-# Server starts at http://localhost:8000
-```
-
-### Running the Inference Script
-```bash
-# Set environment variables
-export API_BASE_URL="https://router.huggingface.co/v1"
-export MODEL_NAME="Qwen/Qwen2.5-72B-Instruct"
-export HF_TOKEN="your-token-here"
-
-# OR use OpenRouter (OpenAI-compatible)
-# export API_BASE_URL="https://openrouter.ai/api/v1"
-# export OPENAI_API_KEY="your-openrouter-key"
-# export MODEL_NAME="openai/gpt-4o-mini"
-
-# Run inference
-python inference.py
-
-# Run multi-seed robustness evaluation
-python inference.py --multi-seed --seeds 42,7,21,100,123 --output-file multi_seed_results.json
-
-# Optional: custom leaderboard CSV output
-python inference.py --multi-seed --seeds 42,7,21,100,123 --output-file multi_seed_results.json --leaderboard-file leaderboard.csv
-```
-
-### Robustness Evaluation (Multi-Seed)
-
-The inference runner supports statistical robustness checks across multiple seeds.
-
-Reported metrics:
-- Mean score
-- Standard deviation
-- Minimum score
-- Maximum score
-
-Suggested usage for submissions:
-- Run `--multi-seed` with at least 5 seeds
-- Report per-task and overall robustness statistics
-- Highlight worst-case score in your write-up
-
-Example claim format:
-"Our agent demonstrates stable and consistent performance across varying initial conditions, indicating robustness to stochastic environment variations."
-
-### Leaderboard Export
-
-Inference exports per-run results as `leaderboard.csv` for quick benchmarking.
-
-Included columns:
-- Task name
-- Seed
-- Score
-- Total reward
-- Episode steps
-
-This provides a transparent and structured evaluation log for rapid comparison.
-
-### System Constraints Compliance
-
-- Runtime target: under 20 minutes for evaluation runs
-- Compute target: CPU-only compatible (2 vCPU-friendly)
-- Memory target: below 8 GB
-
-### Reproducibility
-
-- Fixed seed inputs for controlled experiments
-- Deterministic environment transitions for identical seed/task runs
-- Multi-seed reporting for stability validation
-
-### Docker
-```bash
-docker build -t citygrid-traffic-env .
-docker run -p 8000:8000 citygrid-traffic-env
-```
-
-### Hugging Face Space Deployment
-
-This repository is set up for a Docker-based Hugging Face Space deployment.
-
-```bash
-# Clone your Space repo
-git clone https://huggingface.co/spaces/SajivJess2580/openenv-traffic-incident-ai
-
-# Copy this cleaned repository into the Space working tree, then commit and push
-git add README.md .gitignore Dockerfile inference.py models.py client.py server/
-git commit -m "Prepare OpenEnv traffic environment for Spaces deployment"
-git push
-```
-
-If you prefer the CLI flow, use the Hugging Face token as your Git credential when prompted.
-
-### Visual Demo (Live Grid)
-The environment is primarily state-based (JSON observations), but this repo also includes
-a lightweight live visualizer for demos and judging.
-
-```bash
-# Install plotting dependency if needed
-pip install matplotlib
-
-# Run medium task visual demo
-python visual_demo.py --task traffic_management --seed 123
-
-# Try hard task
-python visual_demo.py --task multi_incident_response --seed 456 --delay 0.25
-```
-
-What it shows:
-- 4x4 queue heatmap (congestion intensity)
-- Signal phase labels per intersection
-- Incident/violation markers
-- Live reward/wait/congestion trend lines
-
-### Adaptive Policy Learning
-
-The environment remains static and deterministic; adaptation is implemented in `inference.py`.
-
-The current submission uses an LLM-driven controller, but the prompting and action selection logic are intentionally shaped by reinforcement learning principles.
-
-- Online reinforcement-inspired policy updates during each episode
-- Reward-weighted updates (not binary penalties)
-- State-aware scoring using compact state bins (congestion, wait, incidents, violations)
-- Epsilon-greedy exploration/exploitation balance
-- Decay factor to avoid overfitting early decisions
-- Deterministic behavior via seeded execution
-
-Unlike static baselines, the agent is designed around adaptive decision feedback, enabling robust reasoning under partial observability and dynamic system changes.
-
-### Judge-Facing Positioning
-
-This is best described as an LLM agent enhanced by RL-inspired decision modeling, not as a plain prompt wrapper.
-
-The system combines:
-
-- LLM action generation for OpenEnv compatibility
-- RL-style thinking for reward awareness and state abstraction
-- Structured evaluation across multiple seeds for robustness claims
-- Safety-oriented action validation before execution
-
-If you want a single line for reviewers:
-
-> A robust OpenEnv-compatible simulation powered by an LLM-based agent, informed by reinforcement learning principles and validated through multi-seed statistical evaluation.
-
-Optional safety framing for judge notes:
-
-> The agent can be paired with a lightweight post-check safety filter so unsafe or low-confidence actions fall back to conservative defaults without removing LLM-driven decision making.
-
-### Safety-Constrained Decision Layer
-
-To ensure robust real-world behavior, LLM-generated actions are passed through a lightweight safety filter that enforces critical constraints such as incident prioritization and congestion thresholds. This preserves OpenEnv compliance while improving reliability under edge-case conditions.
-
----
-
-## 📊 Baseline Scores
-
-| Task | Score | Model |
-|------|-------|-------|
-| violation_detection (easy) | 1.00 | openai/gpt-4o-mini |
-| traffic_management (medium) | 0.8625 | openai/gpt-4o-mini |
-| multi_incident_response (hard) | 0.7706 | openai/gpt-4o-mini |
-| **Average** | **0.8777** | |
-
-These scores are from a reproducible 2-seed sanity run (`42,7`) with outputs exported to JSON/CSV.
-
-### Pre-Submission Checklist
-
-- `python -m openenv.cli validate` passes
-- `docker build -t openenv-test .` succeeds
-- API endpoints respond: `GET /health`, `POST /reset`, `POST /step`, `GET /state`
-- `python inference.py --multi-seed --seeds 42,7` completes with structured `[START]`, `[STEP]`, `[END]` logs
-- At least 3 tasks are evaluated with score values in `[0.0, 1.0]`
-
----
-
-## 📁 Project Structure
-
-```
-citygrid-traffic-env/
-├── openenv.yaml              # OpenEnv manifest
-├── pyproject.toml             # Dependencies
-├── models.py                  # Pydantic Action/Observation models
-├── client.py                  # TrafficEnv(EnvClient) wrapper
+```text
+openenv_hf/
+├── .gitignore                 # Ignores .env*, .venv/, caches, evaluation JSON/CSV outputs
+├── Dockerfile                 # python:3.11-slim container with healthcheck on port 7860
+├── openenv.yaml               # OpenEnv manifest (fastapi, server.app:app)
+├── pyproject.toml             # Package metadata & dependencies
+├── uv.lock                    # Locked dependency tree
+├── README.md                  # HF Space card & documentation
 ├── __init__.py                # Package exports
-├── inference.py               # Baseline inference script
-├── README.md                  # This file
-├── Dockerfile                 # Container for HF Spaces
-├── .dockerignore              # Docker exclusions
+├── models.py                  # TrafficAction & TrafficObservation schemas
+├── client.py                  # TrafficEnv(EnvClient) wrapper
+├── inference.py               # Multi-seed LLM inference & leaderboard exporter
 └── server/
     ├── __init__.py
     ├── app.py                 # FastAPI entry point
-    ├── simulation.py          # Traffic simulation engine
+    ├── simulation.py          # Deterministic 4×4 traffic simulation engine
     ├── tasks.py               # Task definitions & graders
-    ├── traffic_environment.py # OpenEnv Environment implementation
-    └── requirements.txt       # Docker dependencies
+    ├── traffic_environment.py # OpenEnv TrafficEnvironment implementation
+    └── requirements.txt       # Docker server dependencies
 ```
 
 ---
 
-## 🔧 API Reference
+## Getting Started
 
-### `POST /reset`
-Reset the environment for a new episode.
-```json
-{"seed": 42, "task_name": "violation_detection"}
+### Prerequisites
+- Python **3.10+**
+- Docker (optional, for containerized deployment)
+
+### Local Setup & Server Run
+```bash
+git clone https://github.com/SajivJess/openenv-traffic-incident-ai.git
+cd openenv-traffic-incident-ai
+
+python -m venv .venv
+# Windows PowerShell
+.\.venv\Scripts\Activate.ps1
+# macOS / Linux
+source .venv/bin/activate
+
+pip install -e .
+python -m server.app
+```
+The server listens on `http://localhost:8000` locally (or `PORT` if set).
+
+### Multi-Seed Inference Evaluation
+```bash
+python inference.py --multi-seed --seeds 42,7,21,100,123 --output-file multi_seed_results.json --leaderboard-file leaderboard.csv
 ```
 
-### `POST /step`
-Execute an action.
-```json
-{
-    "action": {
-        "action_type": "change_signal",
-        "target_intersection": [1, 2],
-        "parameters": {"phase": "EW_GREEN"}
-    }
-}
+### Docker Run
+```bash
+docker build -t citygrid-traffic-env .
+docker run -p 7860:7860 citygrid-traffic-env
 ```
-
-### `GET /state`
-Get current environment state (episode_id, step_count, score).
-
-### `GET /health`
-Health check endpoint.
 
 ---
 
-## 🔍 Why This Matters
+## Environment Variables
 
-- **Real-world impact:** Urban traffic and emergency response decisions affect safety, travel time, and city efficiency.
-- **Uncertainty-aware control:** The environment includes sensor failures and partial observability to reflect real operations.
-- **Multi-objective decision-making:** Agents must balance flow, safety, incident response, and enforcement at the same time.
-- **Adaptive behavior under constraints:** The agent pipeline demonstrates online adaptation with deterministic, reproducible evaluation.
+Configure these environment variables before running `inference.py` or containerized deployments (never commit real tokens):
+
+| Variable | Required | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `API_BASE_URL` | Optional | `https://router.huggingface.co/v1` | OpenAI-compatible LLM inference base URL |
+| `MODEL_NAME` | Optional | `Qwen/Qwen2.5-72B-Instruct` | Model ID for `inference.py` |
+| `HF_TOKEN` | Yes (or `OPENAI_API_KEY`) | — | Hugging Face token (never commit) |
+| `OPENAI_API_KEY` | Alternative to `HF_TOKEN` | — | OpenAI or OpenRouter API key |
+| `PORT` | Optional | `8000` (`7860` in Docker) | HTTP port for `uvicorn` / `server.app` |
 
 ---
 
-## 📜 License
+## Baseline Evaluation
+
+Recorded from the 2-seed evaluation run (`42,7`) using `openai/gpt-4o-mini` reported in the repository baseline logs:
+
+| Task | Score | Model |
+| :--- | :---: | :--- |
+| `violation_detection` (easy) | `1.00` | `openai/gpt-4o-mini` |
+| `traffic_management` (medium) | `0.8625` | `openai/gpt-4o-mini` |
+| `multi_incident_response` (hard) | `0.7706` | `openai/gpt-4o-mini` |
+| **Average** | **`0.8777`** | |
+
+---
+
+## License
 
 BSD 3-Clause License
