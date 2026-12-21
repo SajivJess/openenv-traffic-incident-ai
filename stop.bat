@@ -10,9 +10,9 @@ for /f "tokens=5" %%a in ('netstat -aon ^| findstr :8000 ^| findstr LISTENING') 
     taskkill /F /PID %%a >nul 2>&1
 )
 
-echo Stopping Frontend (vite)...
-taskkill /F /FI "WINDOWTITLE eq CityGrid-Frontend*" >nul 2>&1
-for /f "tokens=5" %%a in ('netstat -aon ^| findstr :5173 ^| findstr LISTENING') do (
+echo Stopping Dashboard (streamlit)...
+taskkill /F /FI "WINDOWTITLE eq CityGrid-Dashboard*" >nul 2>&1
+for /f "tokens=5" %%a in ('netstat -aon ^| findstr :8501 ^| findstr LISTENING') do (
     taskkill /F /PID %%a >nul 2>&1
 )
 

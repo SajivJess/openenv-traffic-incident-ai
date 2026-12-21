@@ -1,17 +1,35 @@
 # Python caches
 __pycache__/
 *.py[cod]
+*.pyc
+*.pyo
 *.egg-info/
 build/
 dist/
 
+# React frontend (replaced by Streamlit)
+frontend/
+
+# Node / Web
+node_modules/
+.next/
+
 # Virtual environments
 .venv/
+venv/
 
-# Environment secrets
+# Environment secrets & credentials
 .env
+.env.*
+!.env.example
+*api_keys*.txt
+Gemini API Keys.txt
+login.txt
+chat.json
+google-services.json
+*.keystore
 
-# Generated outputs
+# Generated outputs & logs
 metrics.json
 curves.png
 grpo_training_data.json
@@ -21,11 +39,23 @@ out*.json
 inference_results.json
 precheck_*.json
 precheck_*.csv
+*.log
+*_log.txt
+violation_backup/
 
-# LoRA adapter checkpoints
+# Models, Binaries & Media
 traffic_adapter/
+*.pth
+*.pt
+*.onnx
+*.gguf
+*.zip
+*.exe
+*.mp4
 
-# OS/editor artifacts
+# IDE & OS
+.vscode/
+.idea/
 .DS_Store
 Thumbs.db
 
