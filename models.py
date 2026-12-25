@@ -12,11 +12,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict, Field
 
-# ── Try openenv imports (in-repo or pip) ──────────────────────────
-try:
-    from openenv.core.env_server.types import Action, Observation, State
-except ImportError:
-    from openenv.core.env_server.types import Action, Observation, State
+# ── OpenEnv Base Types ────────────────────────────────────────────
+from openenv.core.env_server.types import Action, Observation, State
 
 
 # ═══════════════════════════════════════════════════════════════════

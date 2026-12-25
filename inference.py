@@ -39,10 +39,20 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from openai import OpenAI
 
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
+
 # ── Import environment ───────────────────────────────────────────
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from server.traffic_environment import TrafficEnvironment
-from models import TrafficAction
+try:
+    from .server.traffic_environment import TrafficEnvironment
+    from .models import TrafficAction
+except ImportError:
+    from server.traffic_environment import TrafficEnvironment
+    from models import TrafficAction
 
 # ── Configuration ────────────────────────────────────────────────
 

@@ -16,9 +16,12 @@ from openenv.core.env_server.types import Action, Observation, State
 import sys
 import os
 
-# Add parent directory to path for models import
+# Add parent directory to path for local imports
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from models import TrafficAction, TrafficObservation, TrafficState
+try:
+    from ..models import TrafficAction, TrafficObservation, TrafficState
+except ImportError:
+    from models import TrafficAction, TrafficObservation, TrafficState
 
 from .simulation import TrafficSimulation
 from .tasks import (

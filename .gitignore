@@ -27,13 +27,19 @@ node_modules/
 build/
 dist/
 
-# Local evaluation outputs
+# Local evaluation outputs & training artifacts
+outputs/
 out*.json
 inference_results.json
 multi_seed_results.json
+grpo_training_data.json
+metrics.json
+curves.png
 leaderboard*.csv
 precheck_*.json
 precheck_*.csv
+traffic_adapter/
+*_log.txt
 
 # Models, Binaries & Media
 *.pth
@@ -47,6 +53,7 @@ precheck_*.csv
 # IDE & OS
 .vscode/
 .idea/
+.kiro/
 .DS_Store
 Thumbs.db
 OllamaSetup.exe

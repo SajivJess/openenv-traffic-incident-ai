@@ -13,16 +13,17 @@ Usage:
 import os
 import sys
 
-# Add parent directory to path for models import
+# Add parent directory to path for local execution (python -m server.app)
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-try:
-    from openenv.core.env_server.http_server import create_app
-except ImportError:
-    from openenv.core.env_server.http_server import create_app
+from openenv.core.env_server.http_server import create_app
 
-from models import TrafficAction, TrafficObservation
-from server.traffic_environment import TrafficEnvironment
+try:
+    from ..models import TrafficAction, TrafficObservation
+    from .traffic_environment import TrafficEnvironment
+except ImportError:
+    from models import TrafficAction, TrafficObservation
+    from server.traffic_environment import TrafficEnvironment
 
 # Create the FastAPI app using OpenEnv's create_app helper
 # Pass the class (factory) for per-session support

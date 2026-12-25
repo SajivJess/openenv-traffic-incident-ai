@@ -21,8 +21,12 @@ Example:
     ...     ))
 """
 
-from models import TrafficAction, TrafficObservation, TrafficState
-from client import TrafficEnv
+try:
+    from .models import TrafficAction, TrafficObservation, TrafficState
+    from .client import TrafficEnv
+except ImportError:
+    from models import TrafficAction, TrafficObservation, TrafficState
+    from client import TrafficEnv
 
 __all__ = [
     "TrafficAction",

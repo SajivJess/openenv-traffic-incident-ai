@@ -4,12 +4,12 @@ CityGrid Traffic Incident Response Environment — Client.
 Provides the TrafficEnv client for connecting to the environment server.
 """
 
-try:
-    from openenv.core.env_client import EnvClient
-except ImportError:
-    from openenv.core.env_client import EnvClient
+from openenv.core.env_client import EnvClient
 
-from models import TrafficAction, TrafficObservation
+try:
+    from .models import TrafficAction, TrafficObservation
+except ImportError:
+    from models import TrafficAction, TrafficObservation
 
 
 class TrafficEnv(EnvClient):
