@@ -56,8 +56,12 @@ traffic_adapter/
 # IDE & OS
 .vscode/
 .idea/
+.kiro/
 .DS_Store
 Thumbs.db
+
+# Outputs
+outputs/
 
 # Misc
 uv.lock

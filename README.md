@@ -1,23 +1,14 @@
----
-title: CityGrid Traffic Incident Response Environment
-emoji: 🚦
-colorFrom: green
-colorTo: blue
-sdk: docker
-pinned: false
----
-
-# CityGrid Traffic Incident Response — Multi-Agent OpenEnv & Dashboard
+# CityGrid Traffic Incident Response Environment (Multi-Agent + Streamlit HUD)
 
 <div align="center">
 
-![OpenEnv](https://img.shields.io/badge/OpenEnv-0.2.2%2B-green?style=for-the-badge)
-![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-OpenEnv%20Server-009688?style=for-the-badge&logo=fastapi&logoColor=white)
-![Streamlit](https://img.shields.io/badge/Streamlit-HUD%20Dashboard-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)
-![License](https://img.shields.io/badge/License-BSD--3--Clause-lightgrey?style=for-the-badge)
+[![OpenEnv](https://img.shields.io/badge/OpenEnv-compatible-green?style=for-the-badge)](https://github.com/SajivJess/openenv-traffic-incident-ai)
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
+[![Streamlit](https://img.shields.io/badge/Streamlit-HUD-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](https://streamlit.io/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-OpenEnv%20Server-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![License](https://img.shields.io/badge/License-BSD--3--Clause-lightgrey?style=for-the-badge)](LICENSE)
 
-**OpenEnv-compliant 4×4 city traffic operations simulation featuring a three-agent Groq LLM orchestra, coalition negotiation, RLAIF negative-buffer learning, GRPO fine-tuning, and a live Streamlit Operations HUD.**
+**Multi-agent LLM traffic operations simulation featuring a 3-agent Groq orchestration loop, coalition negotiation, RLAIF/GRPO learning loop, OpenEnv FastAPI server, and a live Streamlit + Plotly Operations HUD.**
 
 </div>
 
@@ -25,55 +16,59 @@ pinned: false
 
 ## Table of Contents
 
-- [Project Description](#-project-description)
-- [Innovation & Key Highlights](#-innovation--key-highlights)
-- [Features](#-features)
-- [Tech Stack](#-tech-stack)
-- [Project Structure](#-project-structure)
-- [Getting Started](#-getting-started)
-- [Environment Variables](#-environment-variables)
+- [Purpose & What Problem Does It Solve?](#purpose--what-problem-does-it-solve)
+- [Innovation & Three-Agent Architecture](#innovation--three-agent-architecture)
+- [Features](#features)
+- [Tech Stack](#tech-stack)
+- [Prerequisites & Step-by-Step Installation](#prerequisites--step-by-step-installation)
+- [Step-by-Step How to Use](#step-by-step-how-to-use)
+- [Environment Variables](#environment-variables)
+- [Project Structure](#project-structure)
+- [Contributing & License](#contributing--license)
 
 ---
 
-## Project Description
+## Purpose & What Problem Does It Solve?
 
-**CityGrid Traffic Incident Response** models the real-time operational loop of a Traffic Operations Center across a deterministic **4×4 intersection grid** (`16` named junctions from *Park Gate* to *Airport Link*):
+Single-agent prompt wrappers struggle during cascading urban traffic emergencies where visibility is partial, sensors drop offline, and mistakes compound across intersections. Real-world operators also need observability into *why* an AI coordinator chose an action and a safe way to override or audit bad decisions.
 
-1. **OpenEnv FastAPI Simulation Backend (`server/`)** — Deterministic grid engine (`simulation.py`), three progressive benchmark tasks (`violation_detection`, `traffic_management`, `multi_incident_response`), partial observability (`-1` when loop detectors go offline), signal cooldowns, and collision checks.
-2. **Multi-Agent Orchestration & RLAIF (`agents.py`, `inference.py`, `coalition.py`, `learning_loop.py`)** — Three Groq-hosted LLMs collaborate under partial observability:
-   - **Scenario Architect** (`llama-3.3-70b-versatile`)
-   - **Response Coordinator** (`llama-3.1-8b-instant`)
-   - **Oversight Judge** (`llama-3.3-70b-versatile`)
-3. **Interactive Operations Dashboard (`dashboard.py`)** — Live Streamlit + Plotly cyber-operations HUD showing real-time junction states, active incidents, dispatched emergency units, and coordinator/judge telemetry with manual scenario triggers.
+The **`multi-agent-dashboard`** branch of **CityGrid Traffic Incident Response Environment** solves this by combining:
+- **Role-specialized LLM agents** that generate adversarial scenarios, control signals/dispatches under partial observability, and audit every decision against full ground-truth state.
+- **Interactive Operations HUD (`dashboard.py`)** allowing operators to watch live 4×4 grid states, inject accidents/breakdowns/road work, manually override signals or dispatch ambulances, and inspect judge reasoning — even running cleanly in heuristic/manual fallback mode without API keys.
+- **Self-improvement loop (`learning_loop.py`, `train_grpo.py`)** capturing judge-flagged mistakes into a negative buffer for Unsloth + TRL GRPO fine-tuning.
+
+> **Looking for the lightweight Docker / Hugging Face Spaces branch?** See [`main`](https://github.com/SajivJess/openenv-traffic-incident-ai/tree/main) (`git checkout main`).
 
 ---
 
-## Innovation & Key Highlights
+## Innovation & Three-Agent Architecture
 
-- **Partial Observability & Coalition Negotiation (`coalition.py`)**: The coordinator operates on partial state (`get_partial_state`) and triggers metric-driven coalition formation (`congestion_ratio > 0.5` or `active_incidents >= 2`) to allocate shared priority intersections.
-- **Four Independent Reward Functions (`rewards.py`)**: Combines `reward_incident_resolution`, `reward_traffic_flow`, `reward_coalition_success`, and `reward_oversight_accuracy`, alongside environment collision penalties (`ALL_GREEN` → `-1.0`).
-- **RLAIF Negative Buffer & GRPO Training (`learning_loop.py`, `train_grpo.py`)**: Logs `(state, bad_action, correct_action, reason)` tuples from the Oversight Judge into `NegativeBuffer` and formats prompt-completion pairs (`grpo_training_data.json`) for Unsloth + TRL GRPO fine-tuning.
-- **Thread-Safe Groq Key Rotation (`api_keys.py`)**: `GroqKeyRotator` supports comma-separated `GROQ_API_KEYS`, tracks per-key `429` cooldowns, and balances concurrent requests across available keys.
-- **Dual Interface (`dashboard.py` + `server/app.py`)**: Run the interactive Streamlit HUD directly or expose standard OpenEnv HTTP endpoints (`GET /health`, `POST /reset`, `POST /step`, `GET /state`).
+```text
+  [Scenario Architect] ---> Dynamic Crisis Config ---> [TrafficEnvironment (4x4 Grid)]
+   (llama-3.3-70b)                                         |                 ^
+                                              Partial Obs  v                 | Action JSON
+                                                    [Response Coordinator] --+
+                                                     (llama-3.1-8b)
+                                                           |
+                                              Full State   v
+  [NegativeBuffer -> GRPO Fine-Tuning] <--- Verdict --- [Oversight Judge]
+                                                         (llama-3.3-70b)
+```
+
+- **Partial Observability (`get_partial_state`)**: Masks loop detectors outside a Manhattan radius from active incidents (`-1` queue values) so the Coordinator must reason under uncertainty.
+- **Coalition Negotiation (`coalition.py`)**: Dynamically activates multi-agent resource sharing when `congestion_ratio > 0.5` or `active_incidents >= 2`.
+- **Automatic Groq Key Rotation (`api_keys.py`)**: Thread-safe `GroqKeyRotator` cycles comma-separated `GROQ_API_KEYS` on `429` rate limits with per-key cooldowns.
+- **4-Component Reward Shaping & Anti-Reward-Hacking (`rewards.py`, `server/traffic_environment.py`)**: Validates action schemas and bounds before stepping, penalizes unsafe actions, and clips step rewards to `[-1.0, 1.0]`.
+- **RLAIF Negative Buffer + GRPO Training (`learning_loop.py`, `train_grpo.py`)**: Exports judge-corrected `(prompt, completion)` pairs to `grpo_training_data.json` and runs optional 4-bit QLoRA GRPO fine-tuning via Unsloth + TRL.
 
 ---
 
 ## Features
 
-### Environment & Action Space (`models.py`, `server/tasks.py`)
-- **6 Control Actions + `noop`**: `change_signal` (`NS_GREEN`, `EW_GREEN`, `ALL_RED`), `adjust_timing` (`10–60` ticks), `dispatch_emergency` (`ambulance`, `tow_truck`, `fire_truck`), `reroute_traffic` (`north`, `south`, `east`, `west`), `flag_violation`, `clear_incident`.
-- **Three Benchmark Tasks**:
-  - `violation_detection` (20 steps, Easy): Detect and flag 5 expiring traffic violations.
-  - `traffic_management` (40 steps, Medium): Balance rush-hour surge and 2 incidents.
-  - `multi_incident_response` (60 steps, Hard): Handle cascading accidents with 40% sensor outages and simultaneous violations.
-
-### Live Streamlit HUD (`dashboard.py`)
-- Renders all 16 named intersections with pulse alerts for critical incidents and rescue tracking.
-- Runs `ResponseCoordinator` and `OversightJudge` live against `TrafficEnvironment`.
-- Supports scenario switching (*Calm City*, *Rush Hour*, *Emergency Chaos*) and live Plotly telemetry charts.
-
-### Multi-Seed Evaluation (`inference.py`)
-- Executes multi-round, multi-seed rollouts (`--rounds`, `--seeds`, `--buffer-capacity`, `--output-file`) with adaptive difficulty (`difficulty.py`) and curve plotting (`metrics.py`).
+- **Interactive Streamlit HUD (`dashboard.py`)**: Real-time 4×4 city junction map (`Park Gate` through `Airport Link`), scenario presets (`Calm`, `Rush`, `Chaos`), live accident/breakdown injection, manual ambulance dispatch & signal override, AI reasoning inspector, event feed, and Plotly charts (Throughput, Congestion %, Active Incidents).
+- **Multi-Seed Evaluation CLI (`inference.py`)**: Runs multi-round, multi-seed episodes (`--rounds`, `--seeds`, `--buffer-capacity`, `--output-file`) with adaptive difficulty (`difficulty.py`) and curve plotting (`metrics.py`).
+- **OpenEnv HTTP/WebSocket Server (`server/app.py`)**: Exposes `/health`, `/reset`, `/step`, and `/state` with configurable CORS (`ALLOWED_ORIGINS`).
+- **Benchmark & Dynamic Tasks (`server/tasks.py`)**: Includes `violation_detection`, `traffic_management`, `multi_incident_response`, and LLM-generated `dynamic_scenario`.
 
 ---
 
@@ -81,27 +76,129 @@ pinned: false
 
 | Layer | Technology | Purpose |
 | :--- | :--- | :--- |
-| **Environment Spec** | `openenv-core>=0.2.2`, FastAPI, Uvicorn, Pydantic | OpenEnv HTTP server (`server/app.py`), `TrafficAction`/`TrafficObservation` schemas |
-| **LLM Inference** | Groq OpenAI-compatible API (`openai>=1.0.0`), `python-dotenv` | Multi-agent prompting & automatic key rotation (`api_keys.py`) |
-| **Dashboard UI** | Streamlit (`>=1.30.0`), Plotly (`>=5.18.0`) | Live interactive city grid operations HUD (`dashboard.py`) |
-| **RL Fine-Tuning** | Unsloth, TRL, PyTorch, Datasets (`[training]` optional) | GRPO training over RLAIF negative-buffer examples (`train_grpo.py`) |
-| **Verification** | `pytest`, `test_env.py`, `test_determinism.py` | Environment smoke tests & deterministic seed verification |
+| **Environment & API** | Python 3.10+, `openenv-core[core]>=0.2.2`, FastAPI, Uvicorn, Pydantic | OpenEnv server (`server/app.py`), schemas, and simulation engine |
+| **Multi-Agent LLMs** | Groq OpenAI-compatible API (`openai>=1.0.0`), `python-dotenv` | 3-agent orchestration & round-robin key rotation (`api_keys.py`) |
+| **Operations HUD** | Streamlit (`>=1.30.0`), Plotly (`>=5.18.0`) | Interactive 4×4 grid monitor and manual override UI (`dashboard.py`) |
+| **RL Fine-Tuning (Optional)** | Unsloth, TRL, Datasets, PyTorch (`[training]` extra) | 4-bit QLoRA GRPO training over negative-buffer examples (`train_grpo.py`) |
+| **Testing** | `pytest`, `test_env.py`, `test_determinism.py` | Smoke tests & seeded determinism checks |
+
+---
+
+## Prerequisites & Step-by-Step Installation
+
+### Prerequisites
+- **Python 3.10+** (Python 3.11 or 3.12 recommended) and `pip`
+- **Git**
+- *(Optional, for LLM agents)* Free Groq API key(s) from [console.groq.com](https://console.groq.com) (the Streamlit dashboard also supports heuristic + manual mode without keys)
+
+### Step 1: Clone the `multi-agent-dashboard` Branch
+```bash
+git clone -b multi-agent-dashboard https://github.com/SajivJess/openenv-traffic-incident-ai.git
+cd openenv-traffic-incident-ai
+```
+
+### Step 2: Create & Activate a Virtual Environment
+```bash
+python -m venv .venv
+# Windows PowerShell
+.\.venv\Scripts\Activate.ps1
+# Windows CMD
+.venv\Scripts\activate.bat
+# macOS / Linux
+source .venv/bin/activate
+```
+
+### Step 3: Install Dependencies
+```bash
+pip install -e ".[dev]"
+```
+*(Optional extras: `pip install -e ".[viz]"` for `matplotlib` reward curve plots, or `pip install -e ".[training]"` on a GPU machine for Unsloth/TRL GRPO training.)*
+
+### Step 4: Configure Environment Variables
+```bash
+cp .env.example .env
+# Windows PowerShell: Copy-Item .env.example .env
+```
+Edit `.env` and add one or more Groq keys in `GROQ_API_KEYS=gsk_...,gsk_...` (if left blank, `dashboard.py` runs in heuristic/manual mode).
+
+---
+
+## Step-by-Step How to Use
+
+### 1. Run Smoke & Determinism Tests (No API Key Required)
+```bash
+python test_env.py
+python test_determinism.py
+```
+
+### 2. Launch the Backend & Streamlit Operations HUD
+- **Windows quick launch:**
+  ```cmd
+  start.bat
+  ```
+  Starts FastAPI on `http://localhost:8000` and Streamlit HUD on `http://localhost:8501`. Stop both anytime with `stop.bat`.
+- **Cross-platform manual launch:**
+  ```bash
+  # Terminal 1: OpenEnv FastAPI server
+  python -m server.app
+
+  # Terminal 2: Streamlit Operations HUD
+  streamlit run dashboard.py --server.port 8501
+  ```
+
+### 3. Operate the Streamlit Dashboard (`http://localhost:8501`)
+1. Choose a scenario (`Calm City`, `Rush Hour`, or `Emergency Chaos`) in the top bar and click **RUN SMART DEMO** (or **RESET** + **SINGLE STEP**).
+2. Watch the 4×4 **CITY GRID** update signal lights, queue counts, active accidents, and ambulance ETAs in real time.
+3. Use the **CONTROLS** sidebar to inject an incident (`Accident`, `Breakdown`, `Road Work`) at any junction, or manually dispatch an ambulance / flip a signal phase under **MANUAL OVERRIDE**.
+4. Inspect **AI REASONING**, **LIVE FEED**, **LEARNING PROGRESS**, and the live **Throughput / Congestion % / Active Incidents** Plotly charts below.
+
+### 4. Run Multi-Agent CLI Evaluation (`inference.py`)
+With `GROQ_API_KEYS` configured in `.env`:
+```bash
+python inference.py --rounds 3 --seeds 42,7,21 --buffer-capacity 10 --output-file metrics.json
+```
+
+### 5. Run Offline GRPO Fine-Tuning (`train_grpo.py`, Optional GPU)
+Once `learning_loop.py` generates `grpo_training_data.json`:
+```bash
+python train_grpo.py --data grpo_training_data.json --output traffic_adapter
+```
+
+---
+
+## Environment Variables
+
+Configure these in `.env` (see [`.env.example`](.env.example); never commit `.env`):
+
+| Variable | Required | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `GROQ_API_KEYS` | Required for LLM agents | *(empty)* | Comma-separated Groq API keys for rotation (`gsk_...`) |
+| `GROQ_API_KEY` | Alternative to `GROQ_API_KEYS` | — | Single Groq API key fallback |
+| `API_BASE_URL` | Optional | `https://api.groq.com/openai/v1` | OpenAI-compatible inference base URL |
+| `ARCHITECT_MODEL` | Optional | `llama-3.3-70b-versatile` | Scenario Architect model ID |
+| `COORDINATOR_MODEL` | Optional | `llama-3.1-8b-instant` | Response Coordinator model ID |
+| `JUDGE_MODEL` | Optional | `llama-3.3-70b-versatile` | Oversight Judge model ID |
+| `PORT` | Optional | `8000` | Port for FastAPI OpenEnv server (`server/app.py`) |
+| `ALLOWED_ORIGINS` | Optional | `http://localhost:5173,http://localhost:3000,http://localhost:8501` | Comma-separated CORS origins for FastAPI |
 
 ---
 
 ## Project Structure
 
 ```text
-openenv/
-├── .env.example               # Template for Groq API keys & model IDs
-├── .gitignore                 # Excludes .env*, .venv/, frontend/, logs, generated outputs
+openenv-traffic-incident-ai/
+├── .env.example               # Template for Groq keys, models, port, and CORS origins
+├── .gitignore                 # Excludes .env*, .venv/, frontend/, .kiro/, logs, weights
+├── CONTRIBUTING.md            # Contributor setup & PR checklist
 ├── Dockerfile                 # Container image for OpenEnv server
+├── LICENSE                    # BSD 3-Clause License
 ├── openenv.yaml               # OpenEnv manifest
-├── pyproject.toml             # Package configuration & dependencies
-├── README.md                  # Project documentation
+├── pyproject.toml             # Package configuration & extras ([dev], [training], [viz])
+├── README.md                  # Multi-agent & dashboard documentation
+├── blog_post.md               # Architecture overview & technical write-up
 ├── start.bat / stop.bat       # Windows launch & teardown scripts (FastAPI + Streamlit)
 ├── __init__.py                # Package exports
-├── models.py                  # Pydantic TrafficAction, TrafficObservation, Coalition schemas
+├── models.py                  # TrafficAction, TrafficObservation, Coalition schemas
 ├── client.py                  # TrafficEnv(EnvClient) wrapper
 ├── agents.py                  # ScenarioArchitect, ResponseCoordinator, OversightJudge
 ├── api_keys.py                # Thread-safe GroqKeyRotator
@@ -117,75 +214,17 @@ openenv/
 ├── test_determinism.py        # Seeded determinism checks
 └── server/
     ├── __init__.py
-    ├── app.py                 # FastAPI OpenEnv server (port 8000)
+    ├── app.py                 # FastAPI OpenEnv server
     ├── simulation.py          # Deterministic 4×4 traffic simulation engine
-    ├── tasks.py               # Task definitions & scorers
-    ├── traffic_environment.py # OpenEnv TrafficEnvironment implementation
+    ├── tasks.py               # Task definitions & scorers (including DynamicScenarioTask)
+    ├── traffic_environment.py # OpenEnv TrafficEnvironment with partial observability
     └── requirements.txt       # Server dependencies
 ```
 
 ---
 
-## Getting Started
+## Contributing & License
 
-### Prerequisites
-- Python **3.10+**
-- Groq API key(s) from [console.groq.com](https://console.groq.com)
+Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
-### 1. Install Dependencies
-```bash
-git clone -b multi-agent-dashboard https://github.com/SajivJess/openenv-traffic-incident-ai.git
-cd openenv-traffic-incident-ai
-
-python -m venv .venv
-# Windows PowerShell
-.\.venv\Scripts\Activate.ps1
-# macOS / Linux
-source .venv/bin/activate
-
-pip install -e .
-```
-
-### 2. Configure `.env`
-```bash
-cp .env.example .env
-# Add your GROQ_API_KEYS in .env
-```
-
-### 3. Run the Backend & Streamlit Dashboard
-- **Windows quick launch**:
-  ```cmd
-  start.bat
-  ```
-  (Launches FastAPI on `http://localhost:8000` and Streamlit HUD on `http://localhost:8501`; stop with `stop.bat`.)
-
-- **Manual launch**:
-  ```bash
-  # Terminal 1: OpenEnv FastAPI server
-  python -m server.app
-
-  # Terminal 2: Streamlit HUD
-  streamlit run dashboard.py --server.port 8501
-  ```
-
-### 4. Run Multi-Seed Inference & Smoke Tests
-```bash
-python test_env.py
-python test_determinism.py
-python inference.py --rounds 3 --seeds 42,7,21
-```
-
----
-
-## Environment Variables
-
-Configure these in `.env` (never commit `.env`; see `.env.example`):
-
-| Variable | Required | Default | Description |
-| :--- | :--- | :--- | :--- |
-| `GROQ_API_KEYS` | Yes (or `GROQ_API_KEY`) | — | Comma-separated Groq API keys for rotation (`gsk_...`) |
-| `API_BASE_URL` | Optional | `https://api.groq.com/openai/v1` | OpenAI-compatible inference base URL |
-| `ARCHITECT_MODEL` | Optional | `llama-3.3-70b-versatile` | Scenario Architect model ID |
-| `COORDINATOR_MODEL` | Optional | `llama-3.1-8b-instant` | Response Coordinator model ID |
-| `JUDGE_MODEL` | Optional | `llama-3.3-70b-versatile` | Oversight Judge model ID |
-| `PORT` | Optional | `8000` | Port for FastAPI OpenEnv server (`server/app.py`) |
+This project is licensed under the **BSD 3-Clause License** — see [LICENSE](LICENSE) for details.

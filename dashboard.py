@@ -21,15 +21,23 @@ from api_keys import GroqKeyRotator, MODELS
 # ── Agent Initialization ─────────────────────────────────────
 @st.cache_resource
 def get_agents():
-    rotator = GroqKeyRotator()
-    coordinator = ResponseCoordinator(rotator, MODELS["response_coordinator"])
-    judge = OversightJudge(rotator, MODELS["oversight_judge"])
-    return coordinator, judge
+    try:
+        rotator = GroqKeyRotator()
+        coordinator = ResponseCoordinator(rotator, MODELS["response_coordinator"])
+        judge = OversightJudge(rotator, MODELS["oversight_judge"])
+        return coordinator, judge
+    except ValueError:
+        return None, None
 
 COORDINATOR, JUDGE = get_agents()
 
 # ── Page config ──────────────────────────────────────────────
 st.set_page_config(page_title="CityGrid Traffic AI", layout="wide")
+if COORDINATOR is None:
+    st.info(
+        "No Groq API keys configured (`GROQ_API_KEYS` in `.env`). "
+        "Running in heuristic + manual override mode."
+    )
 
 # ── Junction name map ────────────────────────────────────────
 JUNCTIONS = {
@@ -221,32 +229,47 @@ def do_step(action_type=None, target=None, params=None):
     if not env or st.session_state.done:
         return
     
-    # If no action provided, use AI Coordinator
+    # If no action provided, use AI Coordinator (or heuristic fallback when no keys are configured)
     if action_type is None:
-        try:
-            partial_obs = env.get_partial_state(agent_id="coordinator")
-            # Use a short timeout for the LLM
-            ai_action = COORDINATOR.select_action(partial_obs, coalition_active=False)
-            action_type = ai_action.get("action_type", "noop")
-            target = ai_action.get("target_intersection")
-            params = ai_action.get("parameters", {})
-            
-            # Judge the AI action
-            full_state = env._build_observation(reward=0, done=False, message="").model_dump()
-            verdict = JUDGE.evaluate(full_state, ai_action)
-            st.session_state["last_judge_verdict"] = verdict
-        except Exception as e:
-            add_event(f"AI ERROR: {str(e)[:50]}... Fallback to heuristic.", "info")
-            # Basic fallback: dispatch to first undispatched incident
+        if COORDINATOR is None or JUDGE is None:
             undispatched = [i for i in st.session_state.incidents if not i.get("emergency_dispatched")]
             if undispatched:
                 action_type = "dispatch_emergency"
                 target = undispatched[0].get("location")
                 params = {"unit_type": "ambulance"}
+            elif st.session_state.violations:
+                action_type = "flag_violation"
+                target = None
+                params = {"violation_id": st.session_state.violations[0].get("violation_id")}
             else:
                 action_type = "noop"
                 target = None
                 params = {}
+        else:
+            try:
+                partial_obs = env.get_partial_state(agent_id="coordinator")
+                # Use a short timeout for the LLM
+                ai_action = COORDINATOR.select_action(partial_obs, coalition_active=False)
+                action_type = ai_action.get("action_type", "noop")
+                target = ai_action.get("target_intersection")
+                params = ai_action.get("parameters", {})
+
+                # Judge the AI action
+                full_state = env._build_observation(reward=0, done=False, message="").model_dump()
+                verdict = JUDGE.evaluate(full_state, ai_action)
+                st.session_state["last_judge_verdict"] = verdict
+            except Exception as e:
+                add_event(f"AI ERROR: {str(e)[:50]}... Fallback to heuristic.", "info")
+                # Basic fallback: dispatch to first undispatched incident
+                undispatched = [i for i in st.session_state.incidents if not i.get("emergency_dispatched")]
+                if undispatched:
+                    action_type = "dispatch_emergency"
+                    target = undispatched[0].get("location")
+                    params = {"unit_type": "ambulance"}
+                else:
+                    action_type = "noop"
+                    target = None
+                    params = {}
 
     prev_inc_ids = {i.get("incident_id") for i in st.session_state.incidents}
     

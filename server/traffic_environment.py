@@ -17,9 +17,14 @@ from openenv.core.env_server.types import Action, Observation, State
 import sys
 import os
 
-# Add parent directory to path for models import
+# Add parent directory to path for local imports
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from models import TrafficAction, TrafficObservation, TrafficState
+try:
+    from ..models import TrafficAction, TrafficObservation, TrafficState
+    from .. import rewards
+except ImportError:
+    from models import TrafficAction, TrafficObservation, TrafficState
+    import rewards
 
 from .simulation import GRID_COLS, GRID_ROWS, TrafficSimulation
 from .tasks import (
@@ -31,8 +36,6 @@ from .tasks import (
     get_task,
     list_tasks,
 )
-
-import rewards
 
 # ── Anti-Reward-Hacking Constants ────────────────────────────────
 VALID_ACTION_TYPES = frozenset({

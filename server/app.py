@@ -13,16 +13,17 @@ Usage:
 import os
 import sys
 
-# Add parent directory to path for models import
+# Add parent directory to path for local execution (python -m server.app)
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-try:
-    from openenv.core.env_server.http_server import create_app
-except ImportError:
-    from openenv.core.env_server.http_server import create_app
+from openenv.core.env_server.http_server import create_app
 
-from models import TrafficAction, TrafficObservation
-from server.traffic_environment import TrafficEnvironment
+try:
+    from ..models import TrafficAction, TrafficObservation
+    from .traffic_environment import TrafficEnvironment
+except ImportError:
+    from models import TrafficAction, TrafficObservation
+    from server.traffic_environment import TrafficEnvironment
 
 # Create the FastAPI app using OpenEnv's create_app helper
 # Pass the class (factory) for per-session support
@@ -33,12 +34,21 @@ app = create_app(
     env_name="citygrid_traffic_env",
 )
 
-# Add CORS middleware for frontend dev server
+# Add CORS middleware for frontend / dashboard dev servers
 from fastapi.middleware.cors import CORSMiddleware
+
+_allowed_origins = [
+    o.strip()
+    for o in os.getenv(
+        "ALLOWED_ORIGINS",
+        "http://localhost:5173,http://localhost:3000,http://localhost:8501",
+    ).split(",")
+    if o.strip()
+]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://localhost:3000"],
+    allow_origins=_allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
